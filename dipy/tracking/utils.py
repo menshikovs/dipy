@@ -215,7 +215,25 @@ def connectivity_matrix(
                         mapping[comb].append(i)
 
     else:
-        streamlines_end = np.array([sl[[0, -1]] for sl in streamlines])
+        if (
+            type(streamlines) is Streamlines
+            and streamlines._data.shape[1:] == (3,)
+            and len(streamlines)
+            and len(streamlines._lengths) == len(streamlines)
+            and np.all(streamlines._lengths > 0)
+        ):
+            offsets = streamlines._offsets
+            lengths = streamlines._lengths
+            streamlines_end = np.empty(
+                (len(offsets), 2, 3), dtype=streamlines._data.dtype
+            )
+            for start in range(0, len(offsets), 16384):
+                part = slice(start, start + 16384)
+                first = offsets[part]
+                indices = np.column_stack((first, first + lengths[part] - 1))
+                streamlines_end[part] = streamlines._data[indices]
+        else:
+            streamlines_end = np.array([sl[[0, -1]] for sl in streamlines])
         streamlines_end = _to_voxel_coordinates(streamlines_end, lin_T, offset)
         x, y, z = streamlines_end.T
         if symmetric:

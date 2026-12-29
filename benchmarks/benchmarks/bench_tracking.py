@@ -7,6 +7,7 @@ from dipy.io.streamline import load_tractogram
 from dipy.tracking import Streamlines
 from dipy.tracking.streamline import length, set_number_of_points
 from dipy.tracking.streamlinespeed import compress_streamlines
+from dipy.tracking.utils import connectivity_matrix
 
 
 class BenchStreamlines:
@@ -54,3 +55,23 @@ class BenchStreamlines:
 
     def time_compress_streamlines(self):
         compress_streamlines(self.fornix_streamlines)
+
+
+class BenchConnectivityMatrix:
+    params = (100, 10000, 100000)
+    param_names = ("n_streamlines",)
+
+    def setup(self, n_streamlines):
+        rng = np.random.default_rng(42)
+        self.labels = rng.integers(0, 84, size=(64, 64, 64), dtype=np.int16)
+        self.affine = np.eye(4)
+        self.tracks = Streamlines(
+            rng.uniform(0, 63, size=(32, 3)).astype(np.float32)
+            for _ in range(n_streamlines)
+        )
+
+    def time_endpoints(self, n_streamlines):
+        connectivity_matrix(self.tracks, self.affine, self.labels)
+
+    def peakmem_endpoints(self, n_streamlines):
+        connectivity_matrix(self.tracks, self.affine, self.labels)

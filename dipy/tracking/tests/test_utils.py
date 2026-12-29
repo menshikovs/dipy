@@ -1,5 +1,6 @@
 import warnings
 
+from nibabel.streamlines import ArraySequence
 import numpy as np
 import numpy.testing as npt
 import pytest
@@ -896,3 +897,44 @@ def test_seeds_directions_pairs(rng=None):
     npt.assert_raises(ValueError, seeds_directions_pairs, positions[:5, :], peaks)
     npt.assert_raises(ValueError, seeds_directions_pairs, positions, peaks[:, :, :2])
     npt.assert_raises(ValueError, seeds_directions_pairs, positions, peaks.flatten())
+
+
+def test_connectivity_matrix_endpoint_view_and_repeated_indices():
+    tracks = ArraySequence(
+        [
+            np.array([[0, 0, 0], [1, 0, 0]], dtype=float),
+            np.array([[2, 0, 0]], dtype=float),
+            np.array([[1, 0, 0], [2, 0, 0], [3, 0, 0]], dtype=float),
+        ]
+    )
+    view = tracks[[2, 0, 2, 1]]
+    labels = np.arange(4).reshape(4, 1, 1)
+    actual, mapping = connectivity_matrix(
+        view,
+        np.eye(4),
+        labels,
+        symmetric=False,
+        weights=np.array([1.5, 2.0, 3.5, 4.0]),
+        return_mapping=True,
+    )
+    expected = np.zeros((4, 4))
+    expected[1, 3] = 5
+    expected[0, 1] = 2
+    expected[2, 2] = 4
+    np.testing.assert_array_equal(actual, expected)
+    assert mapping[1, 3] == [0, 2]
+
+
+@pytest.mark.parametrize("width", [1, 2, 4])
+def test_connectivity_matrix_invalid_endpoint_width(width):
+    tracks = ArraySequence([np.ones((2, width))])
+    labels = np.zeros((3, 3, 3), dtype=int)
+    affine = np.eye(4)
+
+    # Match the coordinate transform error from the iterable path. A single
+    # coordinate can otherwise broadcast silently into a three-column buffer.
+    with pytest.raises(ValueError) as expected:
+        connectivity_matrix(list(tracks), affine, labels)
+    with pytest.raises(ValueError) as actual:
+        connectivity_matrix(tracks, affine, labels)
+    assert actual.value.args == expected.value.args
